@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Whisper Transcriber
+Comment=Unified Whisper live view, tray, and F9 toggle IPC
+Exec=/path/to/voice_to_text/scripts/launch_whisper_service.sh
+Icon=/path/to/voice_to_text/icons/microphone.svg
+Terminal=false
+Categories=AudioVideo;
+Keywords=speech;transcription;voice;whisper;microphone;
+StartupNotify=true

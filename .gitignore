@@ -1,0 +1,110 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual Environment
+venv/
+env/
+ENV/
+.venv
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and runtime
+logs/
+*.log
+*.log.*
+
+# Test / temp audio
+*.wav
+mic_test_*.wav
+
+# Downloaded speaker model (scripts/download_speaker_model.py)
+models/spkrec-ecapa-voxceleb/
+
+# Downloaded wake word ONNX (scripts/download_wakeword_model.py)
+models/openwakeword/
+
+# Voiceprint / embedding experiments (never commit)
+voiceprints/
+embeddings/
+*.npy
+*.npz
+*embedding*
+# User voiceprint blobs in repo (runtime store is ~/.local/share/whisper-transcriber/voiceprints/)
+enrolled_*.npy
+enrolled_*.json
+
+# pytest
+.pytest_cache/
+
+# Distribution / packaging
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pyenv
+.python-version
+
+# Environments
+.env
+env.bak/
+venv.bak/
+
+# Audio, recordings and enrollment data (never commit)
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+recordings/
+enrollment/
+enrollments/
+voiceprints/
+*.bak
+*.bak-*
+config.local.yaml
+
+# Model files
+*.onnx
+*.bin
+*.pt
+*.ckpt
+*.safetensors
+models/
+
+# Logs
+logs/
+*.log
+*.log.*

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <!-- Microphone body -->
+  <ellipse cx="50" cy="35" rx="18" ry="22" fill="#4A90E2" stroke="#2E5C8A" stroke-width="2"/>
+  
+  <!-- Microphone stand -->
+  <rect x="45" y="55" width="10" height="20" fill="#2E5C8A" rx="2"/>
+  
+  <!-- Microphone base -->
+  <ellipse cx="50" cy="78" rx="20" ry="8" fill="#2E5C8A"/>
+  
+  <!-- Sound waves (optional decorative element) -->
+  <path d="M 25 35 Q 20 30 15 35 Q 20 40 25 35" stroke="#4A90E2" stroke-width="1.5" fill="none" opacity="0.6"/>
+  <path d="M 75 35 Q 80 30 85 35 Q 80 40 75 35" stroke="#4A90E2" stroke-width="1.5" fill="none" opacity="0.6"/>
+</svg>

@@ -1,0 +1,116 @@
+# Whisper Transcriber Configuration File
+# Edit these settings to customize behavior
+
+# Transcription backend
+#   local:   load faster-whisper in this process using the model: settings below (default).
+#   wyoming: send audio to a running Wyoming Whisper server (e.g. wyoming-faster-whisper);
+#            this app then loads NO Whisper model and uses no GPU memory.
+#            See config.wyoming.example.yaml.
+transcription:
+  backend: "local"              # local | wyoming
+  wyoming_uri: "tcp://localhost:10300"   # only used when backend is wyoming (or on fallback)
+  wyoming_timeout_seconds: 30
+  fallback_to_local: false      # true = load the local model if the Wyoming server is unreachable
+
+# Model Settings (used only when transcription.backend is local, or on fallback)
+model:
+  name: "large-v3-turbo"  # smaller options: tiny.en, base.en, small.en
+  device: "auto"  # Options: auto, cuda, cpu
+  device_index: 0 # GPU index to use (0, 1, etc.)
+  # int8_float16 uses the least GPU memory; float16 is slightly more accurate but needs more VRAM.
+  # Use compute_type: "int8" on CPU.
+  compute_type: "int8_float16"
+  device_fallback: cpu  # cpu | none - on CUDA load/transcribe failure use CPU int8 (never kill service)
+  language: "en"  # Language code (en, es, fr, de, etc.)
+  beam_size: 5  # Beam search size (higher = better but slower)
+  preload: true  # Preload model at startup for faster first transcription
+
+# Audio Settings
+audio:
+  sample_rate: 16000
+  energy_threshold: 100  # Lower = more sensitive (very sensitive now)
+  silence_duration: 0.8  # Seconds of silence before stopping
+  dynamic_silence: true  # Adjust silence duration based on environment
+  timeout: 10  # Seconds to wait for speech to start
+  phrase_time_limit: 30  # Maximum seconds per phrase
+  calibration_duration: 2  # Seconds for ambient noise calibration
+
+# Hotkey Settings
+hotkey:
+  combination: "ctrl+alt"  # Hotkey to trigger transcription
+  enabled: true
+  retry_attempts: 2  # Number of retry attempts on failure
+
+# Typing Settings
+typing:
+  interval: 0.001  # Delay between keystrokes (seconds) - very fast
+  pause: 0.05  # Safety pause for pyautogui
+  failsafe: true  # Enable failsafe (move mouse to corner to abort)
+  # Wayland (ydotool) per-key timing. ydotool's own default is 20 + 20 ms = ~40 ms/char
+  # (26 chars took ~1.0 s). Raise these if an app ever drops or doubles letters.
+  ydotool_key_delay_ms: 5
+  ydotool_key_hold_ms: 5
+
+# Agent Window Settings
+agent_window:
+  enabled: false             # Opt-in: prefix typed text when active window title matches
+  title_contains: "My Agent App"  # Match substring in active window title
+  voice_prefix: "[voice]"    # Prefix injected when window matches
+  ensure_space: true         # Insert space between prefix and text if needed
+
+# IPC Settings
+ipc:
+  socket_path: "/tmp/whisperclone.sock"
+  cooldown_seconds: 1.0  # Ignore repeated triggers within 1s (prevents retrigger storms)
+  # toggle_max_seconds: 30  # Optional; defaults to audio.phrase_time_limit for IPC TOGGLE
+
+# Logging Settings
+logging:
+  enabled: true
+  level: "DEBUG"  # Options: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  file: "logs/whisper_transcriber.log"
+  max_bytes: 10485760  # 10MB
+  backup_count: 3  # Keep 3 backup log files
+
+# System Tray Settings
+tray:
+  enabled: true
+  show_notifications: true
+  start_minimized: false
+
+# Performance Settings
+performance:
+  cpu_fallback: true  # Deprecated: use model.device_fallback (cpu|none); kept for older configs
+  max_retries: 2  # Max retries on microphone failures
+  thread_timeout: 30  # Timeout for background operations
+
+# Local web UI (127.0.0.1 only — no CDN, no telemetry)
+web:
+  enabled: true
+  host: "127.0.0.1"
+  port: 8765
+
+# Wake word (openWakeWord, local CPU — off by default)
+wake_word:
+  enabled: false
+  phrase: "hey mycroft"  # stock openWakeWord model; the phrase is fixed by the model
+  model: hey_mycroft
+  model_dir: models/openwakeword
+  threshold: 0.5
+  cooldown_seconds: 3.0
+  post_detection_delay_ms: 400
+  inference_framework: onnx
+
+# Speaker identification (local ECAPA on CPU; voiceprints are stored under ~/.local/share/whisper-transcriber/voiceprints/)
+speaker:
+  enabled: true
+  similarity_threshold: 0.75  # conservative cosine match (higher = stricter)
+  model_path: "models/spkrec-ecapa-voxceleb"  # populated by scripts/download_speaker_model.py
+  identify_timeout_seconds: 1.0
+  # voiceprints_dir: null  # default: ~/.local/share/whisper-transcriber/voiceprints/
+
+# Advanced Settings
+advanced:
+  vad_filter: true  # Voice activity detection filter
+  suppress_errors: false  # Suppress error popups in background mode
+  auto_start: false

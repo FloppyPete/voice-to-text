@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Whisper Dictation (local)</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #222; background: #f6f7f9; }
+    body { max-width: 920px; margin: 0 auto; padding: 1rem 1.25rem 2rem; }
+    h1 { font-size: 1.35rem; margin-bottom: 0.25rem; }
+    .sub { color: #555; font-size: 0.9rem; margin-bottom: 1rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1rem; }
+    .state { font-size: 1.25rem; font-weight: 700; }
+    .state.Idle { color: #333; }
+    .state.Recording { color: #c0392b; }
+    .state.Transcribing { color: #2980b9; }
+    meter { width: 220px; height: 1.2rem; }
+    section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    h2 { font-size: 1rem; margin: 0 0 0.75rem; }
+    ul.transcripts { list-style: none; padding: 0; margin: 0; }
+    ul.transcripts li { border-bottom: 1px solid #eee; padding: 0.6rem 0; }
+    ul.transcripts li:last-child { border-bottom: none; }
+    .meta { font-size: 0.8rem; color: #666; }
+    .text { margin-top: 0.25rem; white-space: pre-wrap; }
+    button { cursor: pointer; padding: 0.35rem 0.75rem; border-radius: 6px; border: 1px solid #aaa; background: #fafafa; }
+    button.danger { border-color: #c0392b; color: #c0392b; }
+    label { display: block; font-size: 0.85rem; margin-top: 0.5rem; }
+    input, select, textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+    textarea { min-height: 120px; font-size: 0.95rem; }
+    .enrolled { margin: 0.25rem 0; display: flex; gap: 0.5rem; align-items: center; }
+    #conn { font-size: 0.8rem; color: #666; }
+    #deviceBadge {
+      font-size: 0.8rem; font-weight: 600; padding: 0.2rem 0.55rem;
+      border-radius: 999px; background: #eef2ff; color: #1e3a8a; border: 1px solid #c7d2fe;
+    }
+    #deviceBadge.fallback { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
+    #wakeBadge {
+      font-size: 0.8rem; padding: 0.2rem 0.55rem; border-radius: 999px;
+      background: #f3f4f6; color: #444; border: 1px solid #ddd;
+    }
+    #wakeBadge.on { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+    #wakeBadge.err { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+  </style>
+</head>
+<body>
+  <h1>Whisper Dictation</h1>
+  <p class="sub">Local only · 127.0.0.1 · memory-only transcripts · F9 toggle via GNOME shortcut</p>
+  <p id="conn">Connecting…</p>
+
+  <section>
+    <div class="row">
+      <span id="deviceBadge" title="Active Whisper device">Whisper not loaded</span>
+      <div>State: <span id="state" class="state Idle">Idle</span></div>
+      <div>Timer: <span id="timer">0:00</span></div>
+      <div>Mic: <meter id="mic" min="0" max="100" value="0"></meter></div>
+    </div>
+    <button type="button" id="clearBtn">Clear transcript list</button>
+  </section>
+
+  <section>
+    <h2>Wake word</h2>
+    <div class="row">
+      <label><input type="checkbox" id="wakeToggle"> Listen for wake phrase</label>
+      <span id="wakeBadge">Wake word off</span>
+    </div>
+    <p id="wakeMeta" class="sub" style="margin:0"></p>
+  </section>
+
+  <section>
+    <h2>Recent transcriptions</h2>
+    <ul class="transcripts" id="transcriptList"></ul>
+  </section>
+
+  <section>
+    <h2>Voice enrollment</h2>
+    <label>Name <input id="enrollName" placeholder="Your name"></label>
+    <label>Script
+      <select id="enrollScript"></select>
+    </label>
+    <label>Read aloud</label>
+    <textarea id="enrollText" readonly></textarea>
+    <div class="row" style="margin-top:0.75rem">
+      <button type="button" id="enrollStart">Start recording</button>
+      <button type="button" id="enrollStop">Stop &amp; save</button>
+    </div>
+    <p id="enrollStatus"></p>
+    <h2 style="margin-top:1rem">Enrolled voices</h2>
+    <div id="enrolledList"></div>
+  </section>
+
+<script>
+(function () {
+  const stateEl = document.getElementById("state");
+  const timerEl = document.getElementById("timer");
+  const micEl = document.getElementById("mic");
+  const listEl = document.getElementById("transcriptList");
+  const connEl = document.getElementById("conn");
+  const deviceBadgeEl = document.getElementById("deviceBadge");
+  const enrollScript = document.getElementById("enrollScript");
+  const enrollText = document.getElementById("enrollText");
+  const enrollStatus = document.getElementById("enrollStatus");
+  const enrolledList = document.getElementById("enrolledList");
+  const wakeToggle = document.getElementById("wakeToggle");
+  const wakeBadge = document.getElementById("wakeBadge");
+  const wakeMeta = document.getElementById("wakeMeta");
+
+  let scripts = {};
+  let wakeToggleBusy = false;
+
+  function fmtSpeaker(t) {
+    if (t.speaker == null && t.score == null) return "—";
+    const name = t.speaker || "Unknown";
+    if (t.score != null) return name + " (" + Number(t.score).toFixed(2) + ")";
+    return name;
+  }
+
+  function renderTranscripts(items) {
+    listEl.innerHTML = "";
+    for (const t of items) {
+      const li = document.createElement("li");
+      const ts = new Date((t.created_at || 0) * 1000).toLocaleTimeString();
+      li.innerHTML = '<div class="meta">' + ts + ' · Speaker: ' + fmtSpeaker(t) + '</div><div class="text"></div>';
+      li.querySelector(".text").textContent = t.text || "";
+      listEl.appendChild(li);
+    }
+  }
+
+  function applyStatus(s) {
+    const st = s.state || "Idle";
+    stateEl.textContent = st;
+    stateEl.className = "state " + st;
+    timerEl.textContent = s.recording_timer || "0:00";
+    micEl.value = Math.round((s.mic_level || 0) * 100);
+    const badge = s.device_badge || "Whisper not loaded";
+    deviceBadgeEl.textContent = badge;
+    deviceBadgeEl.classList.toggle("fallback", !!s.device_fallback_active);
+    deviceBadgeEl.title = [
+      s.device != null ? "device: " + s.device : null,
+      s.compute_type != null ? "compute: " + s.compute_type : null,
+    ].filter(Boolean).join(" · ") || badge;
+    if (!wakeToggleBusy) {
+      wakeToggle.checked = !!s.wake_word_enabled;
+      wakeToggle.disabled = !s.wake_word_model_ready;
+    }
+    if (s.wake_word_error) {
+      wakeBadge.textContent = "Wake word unavailable";
+      wakeBadge.className = "err";
+    } else if (s.wake_word_enabled) {
+      wakeBadge.textContent = "Listening · " + (s.wake_word_phrase || "hey mycroft");
+      wakeBadge.className = "on";
+    } else {
+      wakeBadge.textContent = "Wake word off";
+      wakeBadge.className = "";
+    }
+    const parts = [];
+    if (s.wake_word_last_score != null) {
+      parts.push("last score " + Number(s.wake_word_last_score).toFixed(3));
+    }
+    if (s.wake_word_last_detection_at != null) {
+      parts.push("at " + new Date(s.wake_word_last_detection_at * 1000).toLocaleTimeString());
+    }
+    if (s.wake_word_error) parts.unshift(s.wake_word_error);
+    wakeMeta.textContent = parts.join(" · ");
+  }
+
+  async function refreshStatus() {
+    try {
+      const r = await fetch("/api/status");
+      applyStatus(await r.json());
+    } catch (e) { /* offline */ }
+  }
+
+  async function refreshTranscripts() {
+    try {
+      const r = await fetch("/api/transcripts");
+      const data = await r.json();
+      renderTranscripts(data.transcripts || []);
+    } catch (e) { /* ignore */ }
+  }
+
+  async function loadScripts() {
+    const r = await fetch("/api/enrollment/scripts");
+    const data = await r.json();
+    scripts = data.scripts || {};
+    enrollScript.innerHTML = "";
+    for (const id of Object.keys(scripts)) {
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = scripts[id].label || id;
+      enrollScript.appendChild(opt);
+    }
+    pickScript();
+  }
+
+  function pickScript() {
+    const id = enrollScript.value;
+    enrollText.value = (scripts[id] && scripts[id].text) || "";
+  }
+
+  async function loadEnrolled() {
+    const r = await fetch("/api/voiceprints");
+    const data = await r.json();
+    enrolledList.innerHTML = "";
+    for (const v of data.voiceprints || []) {
+      const row = document.createElement("div");
+      row.className = "enrolled";
+      row.innerHTML = "<span></span>";
+      const samples = v.sample_count != null ? v.sample_count : 1;
+      row.querySelector("span").textContent =
+        v.name + (samples > 1 ? " (" + samples + " samples)" : " (1 sample)");
+      const del = document.createElement("button");
+      del.className = "danger";
+      del.textContent = "Delete";
+      del.onclick = async () => {
+        await fetch("/api/voiceprints/" + encodeURIComponent(v.slug), { method: "DELETE" });
+        loadEnrolled();
+      };
+      row.appendChild(del);
+      enrolledList.appendChild(row);
+    }
+  }
+
+  wakeToggle.onchange = async () => {
+    wakeToggleBusy = true;
+    try {
+      const r = await fetch("/api/wakeword", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: wakeToggle.checked }),
+      });
+      const data = await r.json();
+      if (!data.ok) {
+        wakeToggle.checked = !wakeToggle.checked;
+        wakeMeta.textContent = data.error || "Could not change wake word setting";
+      } else {
+        applyStatus(data);
+      }
+    } finally {
+      wakeToggleBusy = false;
+    }
+  };
+
+  document.getElementById("clearBtn").onclick = async () => {
+    await fetch("/api/transcripts", { method: "DELETE" });
+    refreshTranscripts();
+  };
+
+  enrollScript.onchange = pickScript;
+  document.getElementById("enrollStart").onclick = async () => {
+    enrollStatus.textContent = "Starting…";
+    const r = await fetch("/api/enrollment/start", { method: "POST" });
+    const data = await r.json();
+    enrollStatus.textContent = data.ok ? "Recording — read the script aloud." : (data.error || "failed");
+  };
+  document.getElementById("enrollStop").onclick = async () => {
+    enrollStatus.textContent = "Saving…";
+    const body = JSON.stringify({
+      name: document.getElementById("enrollName").value,
+      script_id: enrollScript.value
+    });
+    const r = await fetch("/api/enrollment/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body
+    });
+    const data = await r.json();
+    enrollStatus.textContent = data.ok ? "Saved." : (data.error || "failed");
+    if (data.ok) loadEnrolled();
+  };
+
+  function handleEvent(ev) {
+    if (ev.type === "state.changed") applyStatus({ state: ev.state, recording_timer: ev.recording_timer, mic_level: ev.mic_level });
+    if (ev.type === "transcript.final" || ev.type === "transcript.failed") refreshTranscripts();
+  }
+
+  function connectEvents() {
+    const es = new EventSource("/api/events");
+    es.onopen = () => { connEl.textContent = "Live events connected"; };
+    es.onerror = () => { connEl.textContent = "Event stream disconnected — retrying…"; };
+    es.onmessage = (msg) => {
+      try { handleEvent(JSON.parse(msg.data)); } catch (e) { /* ignore */ }
+    };
+  }
+
+  loadScripts().then(loadEnrolled);
+  refreshStatus();
+  refreshTranscripts();
+  connectEvents();
+  setInterval(refreshStatus, 500);
+})();
+</script>
+</body>
+</html>

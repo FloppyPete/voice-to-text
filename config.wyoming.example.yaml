@@ -1,0 +1,15 @@
+# Example: use a Wyoming Whisper server instead of loading a model locally.
+#
+# A Wyoming server is a small network service that keeps one Whisper model loaded,
+# for example wyoming-faster-whisper (https://github.com/rhasspy/wyoming-faster-whisper).
+# Run it anywhere you like (same machine, another PC on your LAN, a container) and point
+# this app at it. The Wyoming protocol is plain TCP with no authentication, so only
+# expose it on a network you trust.
+#
+# To use it, copy this "transcription:" block over the one in config.yaml and restart the app.
+# Settings you leave out of config.yaml fall back to the built-in defaults.
+transcription:
+  backend: "wyoming"
+  wyoming_uri: "tcp://localhost:10300"   # tcp://<host>:<port>; 10300 is the usual Wyoming Whisper port
+  wyoming_timeout_seconds: 30
+  fallback_to_local: false               # true = load the local model if the server is unreachable
